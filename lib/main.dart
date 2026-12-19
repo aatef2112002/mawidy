@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -10,8 +11,9 @@ String get clinicId {
   if (q != null && q.trim().isNotEmpty) return q.trim();
   return 'demo';
 }
-const priceNormal = 400;
-const priceUrgent = 550;
+
+const priceNormal = 100;
+const priceUrgent = 150;
 
 const stWaiting = 'متوقع';
 const stConfirmed = 'مؤكد';
@@ -35,7 +37,7 @@ String todayKey() {
 
 class ClinicConfig {
   final String name;
-  final String pin;
+  final String ownerUid;
   final int startHour;
   final int endHour;
   final int step;
@@ -43,8 +45,8 @@ class ClinicConfig {
   final List<String> blocked;
 
   const ClinicConfig({
-    this.name = '111',
-    this.pin = '55555',
+    this.name = 'عيادة د. أحمد',
+    this.ownerUid = '',
     this.startHour = 16,
     this.endHour = 21,
     this.step = 15,
@@ -56,7 +58,7 @@ class ClinicConfig {
     final m = d.data() ?? {};
     return ClinicConfig(
       name: m['name'] as String? ?? 'عيادة',
-      pin: m['pin'] as String? ?? '55555',
+      ownerUid: m['ownerUid'] as String? ?? '',
       startHour: m['startHour'] as int? ?? 16,
       endHour: m['endHour'] as int? ?? 21,
       step: m['step'] as int? ?? 15,
@@ -67,7 +69,7 @@ class ClinicConfig {
 
   Map<String, dynamic> toMap() => {
         'name': name,
-        'pin': pin,
+        'ownerUid': ownerUid,
         'startHour': startHour,
         'endHour': endHour,
         'step': step,
@@ -77,7 +79,7 @@ class ClinicConfig {
 
   ClinicConfig copyWith({
     String? name,
-    String? pin,
+    String? ownerUid,
     int? startHour,
     int? endHour,
     int? step,
@@ -86,7 +88,7 @@ class ClinicConfig {
   }) =>
       ClinicConfig(
         name: name ?? this.name,
-        pin: pin ?? this.pin,
+        ownerUid: ownerUid ?? this.ownerUid,
         startHour: startHour ?? this.startHour,
         endHour: endHour ?? this.endHour,
         step: step ?? this.step,
@@ -144,17 +146,14 @@ DocumentReference<Map<String, dynamic>> get clinicRef =>
 CollectionReference<Map<String, dynamic>> get bookingsRef =>
     clinicRef.collection('bookings');
 
-Future<void> ensureClinic() async {
-  final snap = await clinicRef.get();
-  if (!snap.exists) {
-    await clinicRef.set(const ClinicConfig().toMap());
-  }
-}
+CollectionReference<Map<String, dynamic>> get slotsRef =>
+    clinicRef.collection('slots');
+
+String slotKey(String day, String time) => '${day}_$time';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await ensureClinic();
   runApp(const MawidyApp());
 }
 
@@ -207,8 +206,8 @@ class _RootPageState extends State<RootPage> {
               selectedIcon: Icon(Icons.event_available),
               label: 'احجز'),
           NavigationDestination(
-              icon: Icon(Icons.list_alt_outlined),
-              selectedIcon: Icon(Icons.list_alt),
+              icon: Icon(Icons.lock_outline),
+              selectedIcon: Icon(Icons.lock),
               label: 'العيادة'),
         ],
       ),
@@ -248,7 +247,8 @@ class BookingPage extends StatelessWidget {
             ),
             Text('$time · ${urgent ? 'مستعجل' : 'عادي'}',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                style:
+                    const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
             Text('الكشف ${urgent ? priceUrgent : priceNormal} جنيه',
                 textAlign: TextAlign.center,
@@ -294,13 +294,19 @@ class BookingPage extends StatelessWidget {
       }
       return;
     }
+    final day = todayKey();
     await bookingsRef.add({
       'name': name.text.trim(),
       'phone': phone.text.trim(),
       'time': time,
       'urgent': urgent,
       'status': stWaiting,
-      'day': todayKey(),
+      'day': day,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    await slotsRef.doc(slotKey(day, time)).set({
+      'time': time,
+      'day': day,
       'createdAt': FieldValue.serverTimestamp(),
     });
     if (!context.mounted) return;
@@ -327,17 +333,26 @@ class BookingPage extends StatelessWidget {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: clinicRef.snapshots(),
       builder: (context, clinicSnap) {
-        if (!clinicSnap.hasData) {
+        if (clinicSnap.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
+        final cdata = clinicSnap.data;
+        if (cdata == null || !cdata.exists) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('العيادة دي مش موجودة', textAlign: TextAlign.center),
+            ),
+          );
+        }
         final cfg = ClinicConfig.fromDoc(clinicSnap.data!);
+        final day = todayKey();
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: bookingsRef.where('day', isEqualTo: todayKey()).snapshots(),
-          builder: (context, bookSnap) {
-            final list = (bookSnap.data?.docs ?? [])
-                .map((d) => Booking.fromDoc(d))
-                .toList();
-            final taken = list.map((b) => b.time).toSet();
+          stream: slotsRef.where('day', isEqualTo: day).snapshots(),
+          builder: (context, slotSnap) {
+            final taken = (slotSnap.data?.docs ?? [])
+                .map((d) => (d.data()['time'] as String?) ?? '')
+                .toSet();
             final isOff = cfg.offDays.contains(DateTime.now().weekday);
             final free = cfg.slots
                 .where((s) => !taken.contains(s) && !cfg.blocked.contains(s))
@@ -353,7 +368,8 @@ class BookingPage extends StatelessWidget {
                       padding: EdgeInsets.all(28),
                       child: Column(
                         children: [
-                          Icon(Icons.beach_access, size: 40, color: Colors.grey),
+                          Icon(Icons.beach_access,
+                              size: 40, color: Colors.grey),
                           SizedBox(height: 10),
                           Text('العيادة إجازة النهاردة'),
                         ],
@@ -390,7 +406,8 @@ class BookingPage extends StatelessWidget {
                             children: [
                               Container(
                                 width: 62,
-                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 6),
                                 decoration: BoxDecoration(
                                   color: isTaken
                                       ? Colors.grey.shade100
@@ -489,7 +506,8 @@ class BookingPage extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: urgent ? const Color(0xFF92400E) : const Color(0xFF134E4A),
+                color:
+                    urgent ? const Color(0xFF92400E) : const Color(0xFF134E4A),
               )),
         ),
       ),
@@ -497,18 +515,245 @@ class BookingPage extends StatelessWidget {
   }
 }
 
-class AdminPage extends StatefulWidget {
+class AdminPage extends StatelessWidget {
   const AdminPage({super.key});
 
   @override
-  State<AdminPage> createState() => _AdminPageState();
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, authSnap) {
+        if (authSnap.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final user = authSnap.data;
+        if (user == null) return const AuthForm();
+        return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: clinicRef.snapshots(),
+          builder: (context, snap) {
+            if (snap.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final data = snap.data;
+            if (data == null || !data.exists) {
+              return _claimScreen(context, user, null);
+            }
+            final cfg = ClinicConfig.fromDoc(snap.data!);
+            if (cfg.ownerUid.isEmpty) {
+              return _claimScreen(context, user, cfg);
+            }
+            if (cfg.ownerUid != user.uid) {
+              return Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.block, size: 48, color: Colors.red),
+                    const SizedBox(height: 12),
+                    const Text('الحساب ده مش صاحب العيادة دي'),
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      onPressed: () => FirebaseAuth.instance.signOut(),
+                      child: const Text('خروج'),
+                    ),
+                  ],
+                ),
+              );
+            }
+            return const ClinicDashboard();
+          },
+        );
+      },
+    );
+  }
+
+  Widget _claimScreen(
+      BuildContext context, User user, ClinicConfig? cfg) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.verified_user, size: 48, color: Color(0xFF0F766E)),
+          const SizedBox(height: 12),
+          Text('العيادة دي لسه مش مربوطة بحساب',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          const Text('لو انت صاحبها، اربطها بحسابك دلوقتي ومحدش غيرك هيشوف حجوزاتها.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey, fontSize: 13)),
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: () async {
+              if (cfg == null) {
+                await clinicRef.set(
+                    ClinicConfig(ownerUid: user.uid).toMap());
+              } else {
+                await clinicRef.update({'ownerUid': user.uid});
+              }
+            },
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+              child: Text('اربط العيادة بحسابي'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => FirebaseAuth.instance.signOut(),
+            child: const Text('خروج'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _AdminPageState extends State<AdminPage> {
-  bool _unlocked = false;
-  final _pin = TextEditingController();
+class AuthForm extends StatefulWidget {
+  const AuthForm({super.key});
+
+  @override
+  State<AuthForm> createState() => _AuthFormState();
+}
+
+class _AuthFormState extends State<AuthForm> {
+  final _email = TextEditingController();
+  final _pass = TextEditingController();
+  bool _signup = false;
+  bool _busy = false;
   String? _error;
 
+  String _msg(String code) {
+    switch (code) {
+      case 'wrong-password':
+      case 'invalid-credential':
+      case 'user-not-found':
+        return 'الإيميل أو الباسورد غلط';
+      case 'email-already-in-use':
+        return 'الإيميل ده متسجل، جرّب تدخل';
+      case 'weak-password':
+        return 'الباسورد لازم ٦ حروف أو أكتر';
+      case 'invalid-email':
+        return 'الإيميل مش صحيح';
+      default:
+        return 'حصل خطأ، جرّب تاني';
+    }
+  }
+
+  Future<void> _submit() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_signup) {
+        await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: _email.text.trim(),
+          password: _pass.text,
+        );
+      } else {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: _email.text.trim(),
+          password: _pass.text,
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      setState(() => _error = _msg(e.code));
+    } catch (_) {
+      setState(() => _error = 'حصل خطأ، جرّب تاني');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.local_hospital_outlined,
+                  size: 56, color: Color(0xFF0F766E)),
+              const SizedBox(height: 10),
+              const Text('دخول العيادة',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(_signup ? 'اعمل حساب للعيادة' : 'ادخل بحساب العيادة',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.grey, fontSize: 13)),
+              const SizedBox(height: 20),
+              TextField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(
+                  labelText: 'الإيميل',
+                  prefixIcon: Icon(Icons.email_outlined),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _pass,
+                obscureText: true,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(
+                  labelText: 'الباسورد',
+                  prefixIcon: Icon(Icons.lock_outline),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Text(_error!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.red, fontSize: 13)),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _busy ? null : _submit,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: _busy
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text(_signup ? 'إنشاء الحساب' : 'دخول'),
+                ),
+              ),
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                          _signup = !_signup;
+                          _error = null;
+                        }),
+                child: Text(
+                    _signup ? 'عندك حساب؟ ادخل' : 'معندكش حساب؟ اعمل واحد'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ClinicDashboard extends StatefulWidget {
+  const ClinicDashboard({super.key});
+
+  @override
+  State<ClinicDashboard> createState() => _ClinicDashboardState();
+}
+
+class _ClinicDashboardState extends State<ClinicDashboard> {
   Future<void> _sendWhatsApp(Booking b, ClinicConfig cfg) async {
     final phone = b.phone.replaceAll(RegExp(r'[^0-9]'), '');
     final full = phone.startsWith('20') ? phone : '20$phone';
@@ -534,6 +779,7 @@ class _AdminPageState extends State<AdminPage> {
 
   @override
   Widget build(BuildContext context) {
+    final day = todayKey();
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: clinicRef.snapshots(),
       builder: (context, clinicSnap) {
@@ -541,9 +787,8 @@ class _AdminPageState extends State<AdminPage> {
           return const Center(child: CircularProgressIndicator());
         }
         final cfg = ClinicConfig.fromDoc(clinicSnap.data!);
-        if (!_unlocked) return _lockScreen(cfg);
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: bookingsRef.where('day', isEqualTo: todayKey()).snapshots(),
+          stream: bookingsRef.where('day', isEqualTo: day).snapshots(),
           builder: (context, snap) {
             final list = (snap.data?.docs ?? [])
                 .map((d) => Booking.fromDoc(d))
@@ -557,10 +802,11 @@ class _AdminPageState extends State<AdminPage> {
               children: [
                 Row(
                   children: [
-                    Text(cfg.name,
-                        style: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w800)),
-                    const Spacer(),
+                    Expanded(
+                      child: Text(cfg.name,
+                          style: const TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.w800)),
+                    ),
                     IconButton(
                       tooltip: 'قفل مواعيد',
                       icon: const Icon(Icons.event_busy),
@@ -578,7 +824,7 @@ class _AdminPageState extends State<AdminPage> {
                     IconButton(
                       tooltip: 'خروج',
                       icon: const Icon(Icons.logout),
-                      onPressed: () => setState(() => _unlocked = false),
+                      onPressed: () => FirebaseAuth.instance.signOut(),
                     ),
                   ],
                 ),
@@ -663,6 +909,10 @@ class _AdminPageState extends State<AdminPage> {
                                 final ref = bookingsRef.doc(b.id);
                                 if (v == 'del') {
                                   await ref.delete();
+                                  await slotsRef
+                                      .doc(slotKey(day, b.time))
+                                      .delete()
+                                      .catchError((_) {});
                                 } else {
                                   await ref.update({'status': v});
                                 }
@@ -670,10 +920,12 @@ class _AdminPageState extends State<AdminPage> {
                               itemBuilder: (c) => const [
                                 PopupMenuItem(
                                     value: stConfirmed, child: Text('مؤكد')),
-                                PopupMenuItem(value: stCame, child: Text('جاء')),
+                                PopupMenuItem(
+                                    value: stCame, child: Text('جاء')),
                                 PopupMenuItem(
                                     value: stNoShow, child: Text('لم يحضر')),
-                                PopupMenuItem(value: 'del', child: Text('مسح')),
+                                PopupMenuItem(
+                                    value: 'del', child: Text('مسح')),
                               ],
                             ),
                           ],
@@ -710,56 +962,11 @@ class _AdminPageState extends State<AdminPage> {
       ),
     );
   }
-
-  Widget _lockScreen(ClinicConfig cfg) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.lock_outline, size: 52, color: Color(0xFF0F766E)),
-          const SizedBox(height: 14),
-          const Text('كود العيادة',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _pin,
-            obscureText: true,
-            keyboardType: TextInputType.number,
-            textAlign: TextAlign.center,
-            decoration: const InputDecoration(border: OutlineInputBorder()),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
-          ],
-          const SizedBox(height: 14),
-          FilledButton(
-            onPressed: () {
-              if (_pin.text == cfg.pin) {
-                setState(() {
-                  _unlocked = true;
-                  _error = null;
-                });
-              } else {
-                setState(() => _error = 'الكود غلط');
-              }
-            },
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-              child: Text('دخول'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 Future<void> showSettingsSheet(BuildContext context, ClinicConfig current) async {
   var cfg = current;
   final nameCtrl = TextEditingController(text: cfg.name);
-  final pinCtrl = TextEditingController(text: cfg.pin);
   final hours = List.generate(17, (i) => i + 7);
   final ok = await showModalBottomSheet<bool>(
     context: context,
@@ -785,13 +992,6 @@ Future<void> showSettingsSheet(BuildContext context, ClinicConfig current) async
                 controller: nameCtrl,
                 decoration: const InputDecoration(
                     labelText: 'اسم العيادة', border: OutlineInputBorder()),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: pinCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'كود الدخول', border: OutlineInputBorder()),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
@@ -874,7 +1074,6 @@ Future<void> showSettingsSheet(BuildContext context, ClinicConfig current) async
   if (ok == true) {
     await clinicRef.update(cfg.copyWith(
       name: nameCtrl.text.trim().isEmpty ? cfg.name : nameCtrl.text.trim(),
-      pin: pinCtrl.text.trim().isEmpty ? cfg.pin : pinCtrl.text.trim(),
     ).toMap());
   }
 }
@@ -890,9 +1089,8 @@ class BlocksPage extends StatelessWidget {
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: clinicRef.snapshots(),
         builder: (context, snap) {
-          final cfg = snap.hasData
-              ? ClinicConfig.fromDoc(snap.data!)
-              : config;
+          final cfg =
+              snap.hasData ? ClinicConfig.fromDoc(snap.data!) : config;
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
