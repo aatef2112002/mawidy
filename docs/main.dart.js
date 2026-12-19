@@ -28818,7 +28818,7 @@ if(l==null)l=A.o(t.N,t.z)
 s=A.bu(l.h(0,"name"))
 if(s==null)s="\u0639\u064a\u0627\u062f\u0629"
 r=A.bu(l.h(0,"pin"))
-if(r==null)r="1234"
+if(r==null)r="55555"
 q=A.cC(l.h(0,"startHour"))
 if(q==null)q=16
 p=A.cC(l.h(0,"endHour"))
@@ -96410,7 +96410,7 @@ return A.h8(!1,B.Z,!0,q,A.P4(!1,p,!0,new A.bt(B.NU,A.cp(a,s,s,s,A.fd(s,s,b?B.l4:
 A.a6Z.prototype={
 $1(a){var s=this,r=null,q=A.bz(a,r,t.l).w,p=A.kS(r,r,B.E,r,new A.dE(B.l1,r,r,A.i7(2),r,r,B.ba),r,4,B.NL,r,r,r,40),o=s.b,n=o?"\u0645\u0633\u062a\u0639\u062c\u0644":"\u0639\u0627\u062f\u064a"
 n=A.cp(s.a+" \xb7 "+n,r,r,r,B.a9o,B.bL,r)
-return new A.bt(new A.at(16,20,16,q.f.d+20),A.mL(A.c([p,n,B.a7a,A.cp("\u0627\u0644\u0643\u0634\u0641 "+(o?150:100)+" \u062c\u0646\u064a\u0647",r,r,r,B.he,B.bL,r),B.a79,A.UJ(s.c,B.Pg,r,!1,B.aW,r,B.HY),B.eN,A.UJ(s.d,B.Pj,B.I0,!1,B.aW,B.k,r),B.hb,A.aFD(B.a37,new A.a6Y(a))],t.p),B.dq,B.ar,B.dI),r)},
+return new A.bt(new A.at(16,20,16,q.f.d+20),A.mL(A.c([p,n,B.a7a,A.cp("\u0627\u0644\u0643\u0634\u0641 "+(o?550:400)+" \u062c\u0646\u064a\u0647",r,r,r,B.he,B.bL,r),B.a79,A.UJ(s.c,B.Pg,r,!1,B.aW,r,B.HY),B.eN,A.UJ(s.d,B.Pj,B.I0,!1,B.aW,B.k,r),B.hb,A.aFD(B.a37,new A.a6Y(a))],t.p),B.dq,B.ar,B.dI),r)},
 $S:221}
 A.a6Y.prototype={
 $0(){A.fa(this.a,!1).nX(!0)
@@ -96475,7 +96475,7 @@ if(o)l.push(B.acR)
 else{m=q.a
 s=q.d
 r=q.c
-B.c.S(l,A.c([m.Ud("\u0639\u0627\u062f\u064a 100",!1,new A.a70(m,s,r,a)),B.Hv,m.Ud("\u0645\u0633\u062a\u0639\u062c\u0644 150",!0,new A.a71(m,s,r,a))],k))}return new A.bt(B.NM,A.aJT(new A.bt(B.NR,A.kf(l,B.aB,B.ar,B.bg),p),B.m,0,new A.cK(n,new A.b0(B.hG,1,B.z,-1))),p)},
+B.c.S(l,A.c([m.Ud("\u0639\u0627\u062f\u064a 400",!1,new A.a70(m,s,r,a)),B.Hv,m.Ud("\u0645\u0633\u062a\u0639\u062c\u0644 550",!0,new A.a71(m,s,r,a))],k))}return new A.bt(B.NM,A.aJT(new A.bt(B.NR,A.kf(l,B.aB,B.ar,B.bg),p),B.m,0,new A.cK(n,new A.b0(B.hG,1,B.z,-1))),p)},
 $S:604}
 A.a70.prototype={
 $0(){var s=this
@@ -100997,7 +100997,7 @@ B.LA=new A.yU(B.n1)
 B.a50=new A.Dh(2,"clear")
 B.hz=new A.yV(B.a50)
 B.mn=s([],t.t)
-B.LB=new A.yW("\u0639\u064a\u0627\u062f\u0629 \u062f. \u0623\u062d\u0645\u062f","1234",16,21,15,B.mn,B.ci)
+B.LB=new A.yW("111","55555",16,21,15,B.mn,B.ci)
 B.oZ=new A.a7T(1,"intersect")
 B.a4=new A.tP(1,"hardEdge")
 B.cQ=new A.tP(2,"antiAlias")

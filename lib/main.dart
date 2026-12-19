@@ -10,8 +10,8 @@ String get clinicId {
   if (q != null && q.trim().isNotEmpty) return q.trim();
   return 'demo';
 }
-const priceNormal = 100;
-const priceUrgent = 150;
+const priceNormal = 400;
+const priceUrgent = 550;
 
 const stWaiting = 'متوقع';
 const stConfirmed = 'مؤكد';
@@ -43,8 +43,8 @@ class ClinicConfig {
   final List<String> blocked;
 
   const ClinicConfig({
-    this.name = 'عيادة د. أحمد',
-    this.pin = '1234',
+    this.name = '111',
+    this.pin = '55555',
     this.startHour = 16,
     this.endHour = 21,
     this.step = 15,
@@ -56,7 +56,7 @@ class ClinicConfig {
     final m = d.data() ?? {};
     return ClinicConfig(
       name: m['name'] as String? ?? 'عيادة',
-      pin: m['pin'] as String? ?? '1234',
+      pin: m['pin'] as String? ?? '55555',
       startHour: m['startHour'] as int? ?? 16,
       endHour: m['endHour'] as int? ?? 21,
       step: m['step'] as int? ?? 15,
